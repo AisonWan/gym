@@ -958,15 +958,18 @@ async function updateCacheStat(){
   try {
     const c = await caches.open('gym-v6');
     const keys = await c.keys();
-    const gifs = keys.filter(k => k.url.endsWith('.gif')).length;
-    if (gifs === 0){
+    // 统计 media/ 下的图片（gif 动图 + jpg 实拍），不要只数 gif
+    const media = keys.filter(k => /\/media\/[^/]+\.(gif|jpe?g)$/i.test(k.url)).length;
+    if (media === 0){
       el.textContent = '正在缓存…';
       el.style.color = 'var(--tx2)';
-      setTimeout(updateCacheStat, 5000);   // 首次安装时自动重查
+      setTimeout(updateCacheStat, 5000);   // 首次安装时自动重查，缓存完成前会一直轮询
       return;
     }
-    el.textContent = gifs + ' / ' + all.size + ' 已缓存' + (gifs < all.size ? '（继续中）' : '');
-    el.style.color = gifs >= all.size ? 'var(--ok)' : 'var(--sec)';
+    const total = all.size;
+    el.textContent = media + ' / ' + total + ' 已缓存' + (media < total ? '（继续中）' : '');
+    el.style.color = media >= total ? 'var(--ok)' : 'var(--sec)';
+    if (media < total) setTimeout(updateCacheStat, 5000);
   } catch(e){ el.textContent = '检查失败'; }
 }
 
