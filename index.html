@@ -288,6 +288,9 @@ const DAYS = {
 const WD = {0:'周日',1:'周一',2:'周二',3:'周三',4:'周四',5:'周五',6:'周六'};
 const keyOf = (d) => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 const todayKey = () => keyOf(new Date());
+/* 只有电脑上那个 python 服务才有 /api/sync；GitHub Pages 是纯静态，没有后端 */
+const IS_LOCAL = ['127.0.0.1','localhost','::1'].includes(location.hostname)
+  || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(location.hostname);
 
 /* 临时课表（schedule.json）优先；没写到的日期回落到 周一推 / 周三腿 / 周五拉 */
 let SCHEDULE = {};
@@ -612,10 +615,13 @@ function viewLog(){
         <span class="muted">上次同步</span><b id="lastSync" style="font-size:12px">${lastSyncText()}</b>
       </div>
     </div>
-    ${window.__EMBEDDED__
+    ${(window.__EMBEDDED__ || !IS_LOCAL)
       ? `<button class="btn primary" data-act="copy">复制记录文本</button>`
       : `<button class="btn primary" data-act="sync">同步到电脑</button>
          <button class="btn ghost" data-act="copy">复制记录文本</button>`}
+    ${(!window.__EMBEDDED__ && !IS_LOCAL) ? `<div class="tiny" style="margin:10px 2px 0;line-height:1.6;color:var(--tx3)">
+      云端版是纯静态页面，没有后端可收数据——练完点上面的「复制记录文本」，粘到微信发我就行。
+      想用「同步到电脑」：电脑开着时用局域网地址打开本机服务。</div>` : ''}
     <button class="btn ghost" data-act="export">导出全部记录（JSON 文件）</button>
     <button class="btn ghost" data-act="import">从文件恢复记录</button>
 
@@ -906,6 +912,7 @@ function buildText(){
 
 async function syncToPC(){
   if (location.protocol === 'file:'){ toast('用本地服务打开才能同步'); return; }
+  if (!IS_LOCAL){ toast('云端版没有后端，请用「复制记录文本」'); return; }
   const payload = {exported_at: new Date().toISOString(), version: 3, device: 'phone', log: S.log, text: buildText()};
   try {
     const r = await fetch('api/sync', {
