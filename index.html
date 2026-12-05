@@ -329,7 +329,7 @@ function dayLog(key = todayKey()){
   if (!S.log[key]) S.log[key] = {};
   return S.log[key];
 }
-function rec(id, key = todayKey()){ return dayLog(key)[id] || null; }
+function rec(id, key = todayKey()){ const d = S.log[key]; return (d && d[id]) || null; }
 function sortedRecs(key = todayKey()){
   return Object.entries(dayLog(key));
 }
