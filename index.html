@@ -362,7 +362,10 @@ function viewToday(){
   const plan = forced || todayInfo.day;
   const note = todayInfo.note || '';
   const d = dayLog();
-  const list = plan ? S.data.exercises.filter(e => e.day === plan) : [];
+  const parts = plan ? String(plan).split('+').map(s => s.trim()).filter(Boolean) : [];
+  const list = parts.length ? S.data.exercises.filter(e => parts.includes(e.day)) : [];
+  const planName = parts.length > 1 ? parts.map(x => DAYS[x].name).join(' + ') : (plan ? DAYS[plan].name : '');
+  const planDesc = parts.map(x => DAYS[x].desc).join(' · ');
   const totalSets = list.reduce((a, e) => a + parsePlan(e).sets, 0);
   const doneSets = list.reduce((a, e) => {
     const r = d[e.id];
@@ -375,8 +378,8 @@ function viewToday(){
     const dayWd = forced ? ({A:'周一', B:'周三', C:'周五'}[forced] || WD[new Date().getDay()]) : WD[new Date().getDay()];
     hero = `<div id="dayHero">
       <div class="tag">${dayWd}${forced ? ' · 预览' : ' · 今天'}</div>
-      <h2>${DAYS[plan].name}</h2>
-      <p>${DAYS[plan].desc} · ${list.length} 个动作 · ${totalSets} 组</p>
+      <h2>${planName}</h2>
+      <p>${planDesc} · ${list.length} 个动作 · ${totalSets} 组</p>
       ${note ? `<p style="margin-top:6px;color:var(--sec);font-size:12.5px">${esc(note)}</p>` : ''}
       <div id="dayProgress">
         <div class="bar"><i style="width:${pct}%"></i></div>
@@ -403,10 +406,10 @@ function viewToday(){
 
   return `<div class="wrap">${hero}</div>
     <div class="wrap">
-      ${warmupBlock(shownDay)}
+      ${warmupBlock(String(shownDay).split('+')[0])}
       <div class="h2">${title}</div>
       ${listShown.map(e => exCard(e)).join('')}
-      ${cooldownBlock(shownDay)}
+      ${cooldownBlock(String(shownDay).split('+')[0])}
     </div>`;
 }
 
@@ -893,7 +896,7 @@ function buildText(){
   const date = todayKey();
   const d = new Date();
   const plan = todayPlan();
-  const head = `【训练记录】${date} ${WD[d.getDay()]}${plan ? ' · ' + DAYS[plan].name : ''}`;
+  const head = `【训练记录】${date} ${WD[d.getDay()]}${plan ? ' · ' + String(plan).split('+').map(x => (DAYS[x] && DAYS[x].name) || x).join(' + ') : ''}`;
   const lines = [head];
   let restCount = 0;
   for (const [id, r] of Object.entries(dayLog())){
