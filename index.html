@@ -425,7 +425,7 @@ function viewToday(){
     <div class="wrap">
       ${warmupBlock(String(shownDay).split('+')[0])}
       <div class="h2">${title}</div>
-      ${listShown.map(e => exCard(e)).join('')}
+      ${listShown.map(e => exCard(e, key, !isToday)).join('')}
       ${cooldownBlock(String(shownDay).split('+')[0])}
     </div>`;
 }
@@ -467,8 +467,8 @@ function cooldownBlock(day){
 }
 
 /* ======================= 动作卡 ======================= */
-function recSummary(e){
-  const r = rec(e.id);
+function recSummary(e, key = todayKey()){
+  const r = rec(e.id, key);
   if (!r) return {cls:'', text:'未记录', icon:''};
   if (r.status === 'skip') return {cls:'skip', text:'已跳过' + (r.skipReason ? ' · ' + r.skipReason : ''), icon:''};
   const sets = (r.sets || []).filter(s => s.done);
@@ -482,8 +482,8 @@ function recSummary(e){
     icon: sets.length >= plan.sets ? ICON.check : ''
   };
 }
-function exCard(e){
-  const r = rec(e.id);
+function exCard(e, key = todayKey(), readOnly = false){
+  const r = rec(e.id, key);
   const sm = recSummary(e);
   const partial = r && r.sets && r.sets.some(s => s.done) && sm.cls !== 'done';
   return `<div class="ex ${r && r.status==='skip' ? 'skipped' : ''}" data-act="open" data-id="${e.id}">
@@ -495,9 +495,11 @@ function exCard(e){
       ${e.weight ? `<div class="w">${esc(e.weight)}</div>` : ''}
       <div class="prog ${sm.cls}">${sm.text}</div>
     </div>
-    <button class="chk ${sm.cls} ${partial ? 'partial' : ''}" data-act="record" data-id="${e.id}" aria-label="记录">
+    ${readOnly
+      ? `<div style="width:38px"></div>`
+      : `<button class="chk ${sm.cls} ${partial ? 'partial' : ''}" data-act="record" data-id="${e.id}" aria-label="记录">
       ${sm.icon || (partial ? '<span style="font-size:11px;color:#ffb27a">' + (r.sets.filter(s=>s.done).length) + '</span>' : '')}
-    </button>
+    </button>`}
   </div>`;
 }
 
