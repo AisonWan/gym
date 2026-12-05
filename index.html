@@ -221,6 +221,10 @@
   #timer.finished .big{color:var(--ok)}
   #timer.finished .kind{color:var(--ok)}
 
+  .dateNav{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+  .dateNav button{background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:8px 14px;font-size:13.5px;color:var(--tx)}
+  .dateNav button:active{background:var(--card2)}
   .toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);
     background:#2b3340;color:#fff;font-size:13px;padding:9px 16px;border-radius:999px;z-index:99;
     opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
@@ -276,6 +280,7 @@ const S = {
   q: '',
   muscle: null,
   forcedDay: null,
+  viewDate: null,   // null = 今天；可翻到任意一天查看计划
   log: (() => { try { return JSON.parse(localStorage.getItem('gym.log.v3') || '{}'); } catch (e) { return {}; } })(),
   data: null,
 };
@@ -361,9 +366,18 @@ const ICON = { check: '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>
 /* ======================= 今日 ======================= */
 function viewToday(){
   const forced = S.forcedDay;
-  const todayInfo = forced ? { day: forced, note: '', off: false } : planFor(todayKey());
-  const plan = forced || todayInfo.day;
-  const note = todayInfo.note || '';
+  const key = S.viewDate || todayKey();
+  const isToday = key === todayKey();
+  const info = forced ? { day: forced, note: '', off: false } : planFor(key);
+  const plan = forced || info.day;
+  const note = info.note || '';
+  const dObj = new Date(key + 'T12:00:00');
+  const shift = (delta) => { const x = new Date(key + 'T12:00:00'); x.setDate(x.getDate() + delta); S.viewDate = keyOf(x); render(); window.scrollTo({top:0}); };
+  const navBar = `<div class="dateNav">
+      <button data-act="date-prev">‹</button>
+      <button data-act="date-today" style="flex:1">${key.slice(5)} ${WD[dObj.getDay()]}${isToday ? ' · 今天' : ' · 预览'}</button>
+      <button data-act="date-next">›</button>
+    </div>`;
   const d = dayLog();
   const parts = plan ? String(plan).split('+').map(s => s.trim()).filter(Boolean) : [];
   const list = parts.length ? S.data.exercises.filter(e => parts.includes(e.day)) : [];
@@ -378,16 +392,16 @@ function viewToday(){
 
   let hero;
   if (plan){
-    const dayWd = forced ? ({A:'周一', B:'周三', C:'周五'}[forced] || WD[new Date().getDay()]) : WD[new Date().getDay()];
+    const dayWd = WD[dObj.getDay()];
     hero = `<div id="dayHero">
-      <div class="tag">${dayWd}${forced ? ' · 预览' : ' · 今天'}</div>
+      <div class="tag">${dayWd}${(forced || !isToday) ? ' · 预览' : ' · 今天'}</div>
       <h2>${planName}</h2>
       <p>${planDesc} · ${list.length} 个动作 · ${totalSets} 组</p>
       ${note ? `<p style="margin-top:6px;color:var(--sec);font-size:12.5px">${esc(note)}</p>` : ''}
-      <div id="dayProgress">
+      ${isToday ? `<div id="dayProgress">
         <div class="bar"><i style="width:${pct}%"></i></div>
         <div class="muted" style="white-space:nowrap">${doneSets}/${totalSets} 组</div>
-      </div>
+      </div>` : `<div style="margin-top:12px" class="muted">计划 ${totalSets} 组 · 记录等当天再填</div>`}
     </div>`;
   } else {
     const wd = new Date().getDay();
@@ -407,7 +421,7 @@ function viewToday(){
   const listShown = plan ? list : S.data.exercises.filter(e => e.day === shownDay);
   const title = plan ? '今天练这些' : `下次训练预览 · ${listShown.length} 个动作`;
 
-  return `<div class="wrap">${hero}</div>
+  return `<div class="wrap">${navBar}${hero}</div>
     <div class="wrap">
       ${warmupBlock(String(shownDay).split('+')[0])}
       <div class="h2">${title}</div>
@@ -1013,6 +1027,13 @@ document.addEventListener('click', ev => {
   else if (a === 'close'){ closeSheet(); }
   else if (a === 'record'){ ev.stopPropagation(); openRecord(id); }
   else if (a === 'filter'){ S.filter = el.dataset.v; render(); }
+  else if (a === 'date-prev' || a === 'date-next'){
+    const k = S.viewDate || todayKey();
+    const x = new Date(k + 'T12:00:00');
+    x.setDate(x.getDate() + (a === 'date-next' ? 1 : -1));
+    S.viewDate = keyOf(x); render(); window.scrollTo({top:0});
+  }
+  else if (a === 'date-today'){ S.viewDate = null; render(); window.scrollTo({top:0}); }
   else if (a === 'clearMuscle'){ S.muscle = null; render(); }
 
   else if (a === 'timer'){ openTimer({secs: Number(el.dataset.secs) || 30, title: el.dataset.name || '计时', sub: '做完点「跳过」进下一项', mode: 'warm'}); }
@@ -1170,6 +1191,9 @@ function applyHash(){
   const h = decodeURIComponent((location.hash || '').replace(/^#\/?/, ''));
   if (h.startsWith('ex=')){ S.tab = 'lib'; render(); openSheet(h.slice(3)); }
   else if (h.startsWith('rec=')){ S.tab = 'log'; render(); openRecord(h.slice(4)); }
+  else if (h.startsWith('date=')){
+    S.tab = 'today'; S.viewDate = h.slice(5); render();
+  }
   else if (h.startsWith('day=')){
     S.tab = 'today'; S.forcedDay = h.slice(4).toUpperCase().slice(0,1); render();
   }
