@@ -614,6 +614,24 @@ function viewLog(){
       <div><b>${Object.values(dayLog()).reduce((a,r)=>a+((r.sets||[]).filter(s=>s.done).length),0)}</b><span>今天组数</span></div>
     </div>
 
+    <div class="h2">历史记录</div>
+    ${(() => {
+      const keys = Object.keys(S.log || {}).filter(k => {
+        const d = S.log[k] || {};
+        return Object.values(d).some(r => (r.sets && r.sets.some(s => s.done)) || r.status === 'skip');
+      }).sort().reverse();
+      if (!keys.length) return '<div class="empty">还没有任何记录</div>';
+      return keys.slice(0, 12).map(k => {
+        const d = S.log[k] || {};
+        const n = Object.values(d).reduce((a, r) => a + ((r.sets || []).filter(s => s.done).length), 0);
+        const dd = new Date(k + 'T12:00:00');
+        return `<div class="logitem" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div><div class="t">${k} ${WD[dd.getDay()]}</div><div class="note">完成 ${n} 组</div></div>
+          <button class="chip" data-act="copy-day" data-key="${k}">复制</button>
+        </div>`;
+      }).join('');
+    })()}
+
     <div class="h2">今天的明细</div>
     ${today || '<div class="empty">今天还没有记录。点动作右边的圆圈开始记。</div>'}
 
@@ -911,14 +929,16 @@ function lastSyncText(){
   return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 
-function buildText(){
-  const date = todayKey();
-  const d = new Date();
-  const plan = todayPlan();
+function buildText(key){
+  const date = key || todayKey();
+  const d = new Date(date + 'T12:00:00');
+  const info = planFor(date);
+  const plan = info ? info.day : null;
   const head = `【训练记录】${date} ${WD[d.getDay()]}${plan ? ' · ' + String(plan).split('+').map(x => (DAYS[x] && DAYS[x].name) || x).join(' + ') : ''}`;
   const lines = [head];
   let restCount = 0;
-  for (const [id, r] of Object.entries(dayLog())){
+  const dayRec = S.log[date] || {};
+  for (const [id, r] of Object.entries(dayRec)){
     const e = S.data.exercises.find(x => x.id === id) || {name: id};
     if (r.status === 'skip'){ lines.push(`${e.name}：跳过（${r.skipReason || '未填原因'}）`); continue; }
     const sets = (r.sets || []).filter(s => s.done);
@@ -927,7 +947,7 @@ function buildText(){
     const body = sets.map(s => `${s.w ? s.w + 'kg' : '自重'}×${s.r ?? '?'}`).join(' / ');
     lines.push(`${e.name}：${body}${r.note ? '（' + r.note + '）' : ''}${r.swapped ? '［换了动作］' : ''}`);
   }
-  if (lines.length === 1) return head + '\n（今天还没有记录）';
+  if (lines.length === 1) return head + `\n（${date} 没有记录）`;
   lines.push(`共 ${restCount} 组`);
   return lines.join('\n');
 }
@@ -952,8 +972,16 @@ async function syncToPC(){
   }
 }
 
-async function copyText(){
-  const txt = buildText();
+async function copyText(key){
+  // 没指定日期时：今天有记录就复制今天，否则复制最近一次有记录的日期
+  if (!key){
+    const has = (k) => Object.values(S.log[k] || {}).some(r => (r.sets || []).some(s => s.done) || r.status === 'skip');
+    if (!has(todayKey())){
+      const ks = Object.keys(S.log || {}).filter(has).sort();
+      if (ks.length) key = ks[ks.length - 1];
+    }
+  }
+  const txt = buildText(key);
   try {
     await navigator.clipboard.writeText(txt);
     toast('已复制，粘到微信发我');
@@ -1137,6 +1165,7 @@ document.addEventListener('click', ev => {
   }
   else if (a === 'sync'){ syncToPC(); }
   else if (a === 'copy'){ copyText(); }
+  else if (a === 'copy-day'){ copyText(el.dataset.key); }
   else if (a === 'export'){
     const blob = new Blob([JSON.stringify({exported_at: new Date().toISOString(), version: 3, log: S.log}, null, 1)], {type:'application/json'});
     const a2 = document.createElement('a');
