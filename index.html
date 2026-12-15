@@ -823,18 +823,22 @@ function openRecord(id){
 }
 
 /* ======================= 计时器（热身 / 组间休息共用） ======================= */
-const T = {left: 0, running: false, id: null, mode: 'warm', name: '', sub: '', exId: null, finished: false};
+/* 用「结束时间戳」倒计时，而不是每秒减一：
+   手机把网页切到后台/锁屏时 setInterval 会被暂停，回到前台时用 Date.now() 重算，不会丢时间。 */
+const T = {left: 0, running: false, id: null, mode: 'warm', name: '', sub: '', exId: null, finished: false, endsAt: 0, remainMs: 0};
 
 function openTimer({secs, title, sub, mode, exId}){
   T.left = secs; T.total = secs; T.mode = mode || 'warm';
   T.name = title; T.sub = sub || ''; T.exId = exId || null;
   T.running = true; T.finished = false;
+  T.endsAt = Date.now() + secs * 1000;
+  T.remainMs = secs * 1000;
   document.getElementById('timer').classList.add('on');
   document.getElementById('timer').classList.remove('finished');
   document.getElementById('tgo').style.display = 'none';
   paintTimer();
   clearInterval(T.id);
-  T.id = setInterval(tickTimer, 1000);
+  T.id = setInterval(tickTimer, 250);
 }
 function paintTimer(){
   document.getElementById('tkind').textContent = T.mode === 'rest' ? '组间休息' : (T.finished ? '完成' : '计时');
@@ -844,11 +848,19 @@ function paintTimer(){
   document.getElementById('tbtn').textContent = T.running ? '暂停' : '继续';
 }
 function tickTimer(){
-  if (!T.running || T.finished) return;
-  T.left -= 1;
-  if (T.left <= 0){
+  if (T.finished) return;
+  if (!T.running){
+    // 暂停中：显示停在的那一毫秒数
+    T.left = T.remainMs / 1000;
+    paintTimer();
+    return;
+  }
+  const ms = T.endsAt - Date.now();
+  T.left = Math.max(0, ms / 1000);
+  if (ms <= 0){
     T.left = 0;
     finishTimer();
+    return;
   }
   paintTimer();
 }
@@ -871,10 +883,20 @@ function finishTimer(){
 }
 function toggleTimer(){
   if (T.finished) return;
-  T.running = !T.running;
+  if (T.running){
+    // 暂停：记住还剩多少毫秒
+    T.remainMs = Math.max(0, T.endsAt - Date.now());
+    T.running = false;
+  } else {
+    // 继续：从现在起重新算结束时间
+    T.endsAt = Date.now() + T.remainMs;
+    T.running = true;
+  }
   paintTimer();
 }
 function adjustTimer(d){
+  if (T.running) T.endsAt += d * 1000;
+  T.remainMs = Math.max(0, T.remainMs + d * 1000);
   T.left = Math.max(0, T.left + d);
   if (T.left > 0 && T.finished){
     T.finished = false; T.running = true;
@@ -1039,6 +1061,10 @@ function setVal(id, i, patch){
   Object.assign(r.sets[i], patch);
   save();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && T.id) tickTimer();   // 回到前台：按时间戳重算
+});
 
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
